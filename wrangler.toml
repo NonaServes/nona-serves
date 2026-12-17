@@ -1,0 +1,27 @@
+name = "nona-serves"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+keep_vars = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nona-serves"
+database_id = "d8183420-ca1f-4cd0-83d4-ad79fa351c48"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+TIMEZONE = "America/New_York"
+COORDINATOR_EMAILS = "john@nonachurch.com"
+PUSH_CONTACT = "mailto:john@nonachurch.com"
+
+# Secrets (set in the Cloudflare dashboard, never in this file):
+#   PCO_APP_ID, PCO_SECRET            - Planning Center personal access token
+#   OAUTH_CLIENT_ID, OAUTH_CLIENT_SECRET - Planning Center OAuth app for "Sign in with Planning Center"
