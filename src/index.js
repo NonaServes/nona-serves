@@ -131,7 +131,11 @@ async function loadContext(env, session) {
   const leadTeamIds = teams.filter((t) => t.leaders.includes(session.pid)).map((t) => t.id);
   const mine = (await db.prepare('SELECT * FROM assignments WHERE person_id = ?').bind(session.pid).all()).results
     .map((a) => ({ ...a, time_ids: JSON.parse(a.time_ids || '[]') }));
-  return { db, tz, session, person, isCoordinator, plans, times, teams, leadTeamIds, mine };
+  const arriveMin = Number(await getSetting(db, 'arrival_minutes', 30)) || 0;
+  const byPlan = await getSetting(db, 'arrival_by_plan', {});
+  const minsFor = (planId) => (byPlan[planId] !== undefined && byPlan[planId] !== null && byPlan[planId] !== '' ? Number(byPlan[planId]) : arriveMin);
+  const arrive = (iso, planId) => fmtTime(new Date(new Date(iso).getTime() - minsFor(planId) * 60000).toISOString(), tz);
+  return { db, tz, session, person, isCoordinator, plans, times, teams, leadTeamIds, mine, arriveMin, arrive, minsFor };
 }
 
 function planTimes(ctx, planId) { return ctx.times.filter((t) => t.plan_id === planId); }
@@ -158,7 +162,7 @@ async function roomsFor(ctx) {
       const members = inPlan.filter((a) => JSON.parse(a.time_ids || '[]').includes(t.id));
       const iServe = mineHere.some((a) => a.time_ids.includes(t.id));
       if (ctx.isCoordinator || iServe || leadsHere) {
-        rooms.push({ id: `time:${t.id}`, name: `${label} · ${fmtTime(t.starts_at, ctx.tz)} service`, short: `${fmtTime(t.starts_at, ctx.tz)} service`, planLabel: label, startsAt: t.starts_at, endsAt: t.ends_at, kind: 'time', planId: plan.id, timeId: t.id, members: members.length });
+        rooms.push({ id: `time:${t.id}`, name: `${label} · ${fmtTime(t.starts_at, ctx.tz)} service`, short: `${fmtTime(t.starts_at, ctx.tz)} service`, arrive: ctx.arrive(t.starts_at, plan.id), planLabel: label, startsAt: t.starts_at, endsAt: t.ends_at, kind: 'time', planId: plan.id, timeId: t.id, members: members.length });
       }
     }
     for (const teamId of teamIdsInPlan) {
@@ -225,7 +229,7 @@ async function api(req, env, url, ectx) {
       return {
         id: a.id, planId: plan.id, plan: planLabel(ctx, plan), serviceType: plan.service_type_name, team: team?.name || '', teamId: a.team_id,
         position: a.position, status: a.status,
-        times: ts.map((t) => ({ id: t.id, label: fmtTime(t.starts_at, ctx.tz), startsAt: t.starts_at })),
+        times: ts.map((t) => ({ id: t.id, label: fmtTime(t.starts_at, ctx.tz), arrive: ctx.arrive(t.starts_at, plan.id), startsAt: t.starts_at })),
       };
     }).filter(Boolean).sort((x, y) => (x.times[0]?.startsAt || '').localeCompare(y.times[0]?.startsAt || ''));
     const canLead = ctx.isCoordinator || ctx.leadTeamIds.length > 0;
@@ -264,7 +268,7 @@ async function api(req, env, url, ectx) {
     }
     return json({
       plan: { id: plan.id, label: planLabel(ctx, plan), title: plan.title, serviceType: plan.service_type_name },
-      times: planTimes(ctx, planId).map((t) => ({ id: t.id, label: fmtTime(t.starts_at, ctx.tz), endLabel: t.ends_at ? fmtTime(t.ends_at, ctx.tz) : '', startsAt: t.starts_at, name: t.name })),
+      times: planTimes(ctx, planId).map((t) => ({ id: t.id, label: fmtTime(t.starts_at, ctx.tz), arrive: ctx.arrive(t.starts_at, planId), endLabel: t.ends_at ? fmtTime(t.ends_at, ctx.tz) : '', startsAt: t.starts_at, name: t.name })),
       teams: Object.values(teams).sort((a, b) => a.name.localeCompare(b.name)),
       canLead: ctx.isCoordinator || ctx.leadTeamIds.length > 0,
     });
@@ -333,6 +337,9 @@ async function api(req, env, url, ectx) {
       coordinatorEmails: await getSetting(db, 'coordinator_emails', []),
       envCoordinators: (env.COORDINATOR_EMAILS || '').split(',').map((s) => s.trim()).filter(Boolean),
       daysAhead: await getSetting(db, 'days_ahead', 14),
+      arrivalMinutes: await getSetting(db, 'arrival_minutes', 30),
+      arrivalByPlan: await getSetting(db, 'arrival_by_plan', {}),
+      plans: ctx.plans.map((p) => ({ id: p.id, label: planLabel(ctx, p), serviceType: p.service_type_name })),
       reminders: await getSetting(db, 'reminders', DEFAULT_REMINDERS),
       lastSync: await getSetting(db, 'last_sync', 0),
       syncLog: (await db.prepare('SELECT * FROM sync_log ORDER BY id DESC LIMIT 5').all()).results,
@@ -352,6 +359,8 @@ async function api(req, env, url, ectx) {
     if (Array.isArray(body.coordinatorEmails)) await setSetting(db, 'coordinator_emails', body.coordinatorEmails.map(String).filter(Boolean));
     if (body.daysAhead) await setSetting(db, 'days_ahead', Math.max(1, Math.min(60, Number(body.daysAhead))));
     if (body.reminders) await setSetting(db, 'reminders', body.reminders);
+    if (body.arrivalByPlan && typeof body.arrivalByPlan === 'object') await setSetting(db, 'arrival_by_plan', body.arrivalByPlan);
+    if (body.arrivalMinutes !== undefined) await setSetting(db, 'arrival_minutes', Math.max(0, Math.min(180, Number(body.arrivalMinutes) || 0)));
     return json({ ok: true });
   }
   if (path === '/api/service-types' && method === 'GET') {
@@ -424,16 +433,20 @@ async function queueReminders(env) {
     if (!byKey[key] || first.starts_at < byKey[key].first.starts_at) byKey[key] = { r, first, all: mine };
   }
   const notes = (cfg.notes || []).filter((n) => n && n.trim());
+  const arriveMin = Number(await getSetting(db, 'arrival_minutes', 30)) || 0;
+  const byPlan = await getSetting(db, 'arrival_by_plan', {});
   for (const [key, { r, first, all }] of Object.entries(byKey)) {
     const serviceLabel = all.map((t) => fmtTime(t.starts_at, tz)).join(' & ');
-    const fill = (s) => s.split('{first name}').join(r.first_name || 'friend').split('{service}').join(serviceLabel);
+    const mins = byPlan[r.plan_id] !== undefined && byPlan[r.plan_id] !== '' ? Number(byPlan[r.plan_id]) : arriveMin;
+    const arriveLabel = fmtTime(new Date(new Date(first.starts_at).getTime() - mins * 60000).toISOString(), tz);
+    const fill = (s) => s.split('{first name}').join(r.first_name || 'friend').split('{service}').join(serviceLabel).split('{arrive}').join(arriveLabel);
     const dayKey = localDateKey(new Date(first.starts_at), tz);
 
     if (cfg.threeDay?.on) {
       const at = zonedToUtc(addDays(dayKey, -3), cfg.threeDay.time || '18:00', tz).getTime();
       if (now >= at && now < at + WINDOW && await claim(db, `3d:${key}`)) {
         const pos = r.position ? ` as ${/^[aeiou]/i.test(r.position) ? 'an' : 'a'} ${r.position}` : '';
-        const text = `Hi ${r.first_name || 'friend'}! You’re serving ${fmtWeekday(first.starts_at, tz)} at the ${serviceLabel} service${pos}. Tap to see your team and arrival time.`;
+        const text = `Hi ${r.first_name || 'friend'}! You’re serving ${fmtWeekday(first.starts_at, tz)} at the ${serviceLabel} service${pos}. Please arrive by ${arriveLabel}.`;
         await queuePush(db, [r.person_id], 'Nona Serves', text, '/');
       }
     }

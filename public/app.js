@@ -143,13 +143,13 @@ async function renderHome() {
     <section class="stack">
       <h2>${esc(p.label)}</h2>
       ${p.day ? bigBtn(p.day, 'All services', `${p.day.members} serving`) : ''}
-      ${p.times.map((t) => bigBtn(t, t.short, `${t.members} serving`)).join('')}
+      ${p.times.map((t) => bigBtn(t, t.short, `Arrive ${t.arrive} · ${t.members} serving`)).join('')}
       ${p.teams.length ? `<div class="stack" style="gap:6px;margin-top:4px">${p.teams.map((t) => `<a class="list-item" href="#/chat/${encodeURIComponent(t.id)}" style="padding:10px 14px">
         <span class="grow"><b>${esc(t.short)}</b> <span class="small muted">team chat</span></span>${ICON.chev}</a>`).join('')}</div>` : ''}
     </section>`).join('');
 
   const servingHtml = me.serving.filter((s) => s.status !== 'D').map((s) => `
-    <div class="notice"><b>You’re serving:</b> ${esc(s.position || s.team)}${s.times.length ? ' · ' + s.times.map((t) => esc(t.label)).join(' & ') : ''} · ${esc(s.plan)}
+    <div class="notice"><b>You’re serving:</b> ${esc(s.position || s.team)}${s.times.length ? ' · Service ' + s.times.map((t) => esc(t.label)).join(' & ') + ' · Arrive ' + esc(s.times[0].arrive) : ''} · ${esc(s.plan)}
       <span class="status-${esc(s.status)}" style="font-weight:700"> · ${STATUS[s.status] || ''}</span></div>`).join('');
 
   const next = me.serving.filter((x) => x.status !== 'D' && x.times[0]).sort((a, b) => a.times[0].startsAt.localeCompare(b.times[0].startsAt))[0];
@@ -157,7 +157,7 @@ async function renderHome() {
     <section class="hero-card">
       <span class="small" style="opacity:.85;font-weight:700;letter-spacing:.06em">${new Date().getHours() < 12 ? 'GOOD MORNING' : new Date().getHours() < 17 ? 'GOOD AFTERNOON' : 'GOOD EVENING'}</span>
       <h1>Hi ${esc(me.me.first || me.me.name)}</h1>
-      ${next ? `<span>You’re serving <b>${esc(next.position || next.team)}</b> at ${esc(next.times.map((t) => t.label).join(' & '))} · <span data-cd="${esc(next.times[0].startsAt)}">${countdown(next.times[0].startsAt)}</span></span>`
+      ${next ? `<span>You’re serving <b>${esc(next.position || next.team)}</b> at ${esc(next.times.map((t) => t.label).join(' & '))}. Arrive by <b>${esc(next.times[0].arrive)}</b> · <span data-cd="${esc(next.times[0].startsAt)}">${countdown(next.times[0].startsAt)}</span></span>`
         : '<span>Thanks for being part of the team.</span>'}
     </section>
     ${isIOS && !standalone ? installHint() : ''}
@@ -204,6 +204,7 @@ async function renderService(roomId) {
     <section class="card" style="flex-direction:row;align-items:center;gap:16px">
       ${ring(count('C'), everyone.length)}
       <div class="grow stack" style="gap:2px"><h1>${esc(title)}</h1><span class="muted">${esc(room.planLabel)}</span>
+        ${(timeId ? data.times.filter((t) => t.id === timeId) : data.times).map((t) => `<span class="small"><b>Arrive ${esc(t.arrive)}</b> · Service ${esc(t.label)}</span>`).join('')}
         <span class="small" data-cd="${esc(room.startsAt || '')}" data-end="${esc(room.endsAt || '')}">${countdown(room.startsAt, room.endsAt)}</span></div>
     </section>
     <div class="actions">
@@ -430,7 +431,7 @@ async function renderCompose(planId) {
     let m = `☀️Happy ${state.greetDay}! ☀️\nIt’s ${state.from} from Nona Church${teamNames.length === 1 ? ' ' + teamNames[0] + ' team' : ''}.\n\n🗓️Schedule for ${dateShort}${dayName ? ' (' + dayName + ')' : ''}\n`;
     if (state.coordinator.trim()) m += `🫡 Coordinator: ${state.coordinator.trim()}\n`;
     for (const t of data.times) {
-      m += `\n⏰${t.label}${t.endLabel ? '–' + t.endLabel : ''} service\n`;
+      m += `\n⏰${t.label} service · Arrive by ${t.arrive}\n`;
       if (state.notes[t.id].trim()) m += `${state.notes[t.id].trim()}\n`;
       m += '\n';
       const byPos = {};
@@ -463,8 +464,8 @@ async function renderCompose(planId) {
         <label class="field">Coordinator this weekend (optional)<input id="coordinator" value="${esc(state.coordinator)}"></label>
       </section>
       ${teamOptions.length > 1 ? `<section class="card"><h2>Teams to list</h2>${teamOptions.map((t) => `<label class="check"><input type="checkbox" data-team="${esc(t.id)}" ${state.teamIds.includes(t.id) ? 'checked' : ''}> ${esc(t.name)}</label>`).join('')}</section>` : ''}
-      ${data.times.map((t) => `<section class="card"><div class="row"><h2 class="grow">${esc(t.label)} service</h2></div>
-        <label class="field">Arrival instructions<textarea rows="3" data-note="${esc(t.id)}" placeholder="Please arrive at … for huddle">${esc(state.notes[t.id])}</textarea></label></section>`).join('')}
+      ${data.times.map((t) => `<section class="card"><div class="row"><h2 class="grow">${esc(t.label)} service</h2><span class="pill">Arrive ${esc(t.arrive)}</span></div>
+        <label class="field">Extra instructions (optional)<textarea rows="3" data-note="${esc(t.id)}" placeholder="Huddle in the lobby, then be in your spot 15 minutes before service.">${esc(state.notes[t.id])}</textarea></label></section>`).join('')}
       <section class="card"><h2>Reminders</h2>
         ${state.reminders.map((r, i) => `<div class="row" style="align-items:flex-start"><textarea class="grow" rows="3" data-rem="${i}" aria-label="Reminder">${esc(r)}</textarea>
           <button class="icon-btn" data-remdel="${i}" aria-label="Remove reminder" style="border:1px solid #D6D1C4">✕</button></div>`).join('')}
@@ -539,12 +540,12 @@ async function renderReminders() {
     <section class="card">
       <label class="check"><input type="checkbox" id="on3" ${r.threeDay?.on ? 'checked' : ''}> <b>3 days before</b></label>
       <label class="field">Send at<input type="time" id="time3" value="${esc(hh(r.threeDay?.time))}"></label>
-      <div class="preview"><div>Hi Gloria! You’re serving Thursday at the 3:30 PM service as a Greeter. Tap to see your team and arrival time.</div></div>
+      <div class="preview"><div>Hi Gloria! You’re serving Sunday at the 9:30 AM service as a Greeter. Please arrive by 9:00 AM.</div></div>
     </section>
     <section class="card">
       <label class="check"><input type="checkbox" id="onD" ${r.dayOf?.on ? 'checked' : ''}> <b>Day of: a kind note</b></label>
       <label class="field">Hours before their first service<input type="number" id="hrs" min="1" max="12" value="${esc(r.dayOf?.hoursBefore ?? 3)}"></label>
-      <span class="small muted">Each person gets one of these. {first name} and {service} fill in automatically.</span>
+      <span class="small muted">Each person gets one of these. {first name}, {service} and {arrive} fill in automatically.</span>
       <div class="stack" id="notes">${(r.notes || []).map((n, i) => `<div class="row" style="align-items:flex-start"><textarea class="grow" rows="3" data-n="${i}" aria-label="Day-of message">${esc(n)}</textarea><button class="icon-btn" data-ndel="${i}" aria-label="Remove" style="border:1px solid #D6D1C4">✕</button></div>`).join('')}</div>
       <button class="btn ghost small" id="addNote">+ Add a message</button>
       <button class="btn ghost small" id="testNote">Send me one now</button>
@@ -604,6 +605,9 @@ async function renderSetup() {
       <h2>Teams</h2>
       <label class="field">Only these teams (comma separated; leave empty for all teams)<input id="teams" value="${esc(s.teamNames.join(', '))}" placeholder="Guest Services"></label>
       <label class="field">Days ahead to show<input type="number" id="days" min="1" max="60" value="${esc(s.daysAhead)}"></label>
+      <label class="field">Arrival: minutes before each service (usual)<input type="number" id="arrive" min="0" max="180" value="${esc(s.arrivalMinutes)}"></label>
+      ${s.plans.length ? `<span class="small muted">Different arrival for a special day? Set it here (leave empty to use the usual).</span>
+      ${s.plans.map((p) => `<label class="field">${esc(p.label)}${p.serviceType ? ' · ' + esc(p.serviceType) : ''}<input type="number" min="0" max="180" data-arr="${esc(p.id)}" placeholder="${esc(s.arrivalMinutes)}" value="${esc(s.arrivalByPlan[p.id] ?? '')}"></label>`).join('')}` : ''}
     </section>
     <section class="card">
       <h2>Coordinators</h2>
@@ -620,6 +624,8 @@ async function renderSetup() {
       teamNames: split(document.getElementById('teams').value),
       coordinatorEmails: split(document.getElementById('coords').value),
       daysAhead: Number(document.getElementById('days').value) || 14,
+      arrivalMinutes: Number(document.getElementById('arrive').value),
+      arrivalByPlan: Object.fromEntries([...app.querySelectorAll('[data-arr]')].filter((x) => x.value !== '').map((x) => [x.dataset.arr, Number(x.value)])),
     } });
     document.getElementById('out').innerHTML = '<div class="notice">Saved. Tap “Sync now” to pull the schedule.</div>';
   });
