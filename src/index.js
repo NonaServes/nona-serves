@@ -152,13 +152,13 @@ async function roomsFor(ctx) {
     const leadsHere = teamIdsInPlan.some((t) => ctx.leadTeamIds.includes(t));
     const label = planLabel(ctx, plan);
     if (ctx.isCoordinator || mineHere.length || leadsHere) {
-      rooms.push({ id: `day:${plan.id}`, name: `${label} · Everyone`, short: 'Everyone serving', planLabel: label, kind: 'day', planId: plan.id, members: inPlan.length });
+      rooms.push({ id: `day:${plan.id}`, name: `${label} · Everyone`, short: 'Everyone serving', planLabel: label, startsAt: planTimes(ctx, plan.id)[0]?.starts_at || null, endsAt: planTimes(ctx, plan.id).slice(-1)[0]?.ends_at || null, kind: 'day', planId: plan.id, members: inPlan.length });
     }
     for (const t of planTimes(ctx, plan.id)) {
       const members = inPlan.filter((a) => JSON.parse(a.time_ids || '[]').includes(t.id));
       const iServe = mineHere.some((a) => a.time_ids.includes(t.id));
       if (ctx.isCoordinator || iServe || leadsHere) {
-        rooms.push({ id: `time:${t.id}`, name: `${label} · ${fmtTime(t.starts_at, ctx.tz)} service`, short: `${fmtTime(t.starts_at, ctx.tz)} service`, planLabel: label, kind: 'time', planId: plan.id, timeId: t.id, members: members.length });
+        rooms.push({ id: `time:${t.id}`, name: `${label} · ${fmtTime(t.starts_at, ctx.tz)} service`, short: `${fmtTime(t.starts_at, ctx.tz)} service`, planLabel: label, startsAt: t.starts_at, endsAt: t.ends_at, kind: 'time', planId: plan.id, timeId: t.id, members: members.length });
       }
     }
     for (const teamId of teamIdsInPlan) {
@@ -246,15 +246,19 @@ async function api(req, env, url, ectx) {
     if (!plan) throw httpError(404, 'Plan not found');
     const rows = (await db.prepare(`SELECT a.*, p.name, p.first_name, p.phone, p.photo FROM assignments a LEFT JOIN people p ON p.id = a.person_id
       WHERE a.plan_id = ? ORDER BY a.position, p.name`).bind(planId).all()).results;
-    const visible = rows.filter((r) => canSeeRoster(ctx, planId, r.team_id));
-    if (!visible.length && !ctx.isCoordinator && !ctx.leadTeamIds.length) throw httpError(403, 'Only coordinators and team leads can see the roster.');
+    const servingHere = ctx.mine.some((a) => a.plan_id === planId && a.status !== 'D');
+    const leadsHere = rows.some((r) => ctx.leadTeamIds.includes(r.team_id));
+    if (!ctx.isCoordinator && !servingHere && !leadsHere) throw httpError(403, 'You’re not scheduled for this plan.');
+    // Everyone serving can see who else is serving; phone numbers only for coordinators and that team's leads.
+    const visible = rows;
     const teams = {};
     for (const r of visible) {
       const team = ctx.teams.find((t) => t.id === r.team_id);
       const key = r.team_id;
-      teams[key] ||= { id: key, name: team?.name || 'Team', leaders: team?.leaders || [], people: [] };
+      const contact = canSeeRoster(ctx, planId, r.team_id);
+      teams[key] ||= { id: key, name: team?.name || 'Team', leaders: team?.leaders || [], canContact: contact, people: [] };
       teams[key].people.push({
-        id: r.person_id, name: r.name, first: r.first_name, phone: r.phone, photo: r.photo, position: r.position,
+        id: r.person_id, name: r.name, first: r.first_name, phone: contact ? r.phone : null, photo: r.photo, position: r.position,
         status: r.status, timeIds: JSON.parse(r.time_ids || '[]'), lead: (team?.leaders || []).includes(r.person_id),
       });
     }
@@ -262,6 +266,7 @@ async function api(req, env, url, ectx) {
       plan: { id: plan.id, label: planLabel(ctx, plan), title: plan.title, serviceType: plan.service_type_name },
       times: planTimes(ctx, planId).map((t) => ({ id: t.id, label: fmtTime(t.starts_at, ctx.tz), endLabel: t.ends_at ? fmtTime(t.ends_at, ctx.tz) : '', startsAt: t.starts_at, name: t.name })),
       teams: Object.values(teams).sort((a, b) => a.name.localeCompare(b.name)),
+      canLead: ctx.isCoordinator || ctx.leadTeamIds.length > 0,
     });
   }
 

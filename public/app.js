@@ -16,6 +16,51 @@ const ICON = {
   chev: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9AA09F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>',
 };
 
+
+/* ---------------- a little sparkle ---------------- */
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const HUES = ['#0F6E6A', '#B4532A', '#1F4E9C', '#7A4FA0', '#2F7D3B', '#A6356B', '#8A5A00'];
+function hueFor(name) { let h = 0; for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) | 0; return HUES[Math.abs(h) % HUES.length]; }
+function countdown(startsAt, endsAt) {
+  if (!startsAt) return '';
+  const now = Date.now(); const s = new Date(startsAt).getTime(); const e = endsAt ? new Date(endsAt).getTime() : s + 90 * 60000;
+  if (now >= s && now <= e) return '<span class="live"><i></i>Happening now</span>';
+  if (now > e) return '<span class="soon">Finished</span>';
+  const m = Math.round((s - now) / 60000);
+  if (m < 60) return `<span class="soon">Starts in ${m} min</span>`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `<span class="soon">Starts in ${h} hr ${m % 60} min</span>`;
+  const d = Math.floor(h / 24);
+  return `<span class="soon">In ${d} day${d === 1 ? '' : 's'}${h % 24 ? ' ' + (h % 24) + ' hr' : ''}</span>`;
+}
+let tickTimer = null;
+function startTicks() {
+  clearInterval(tickTimer);
+  tickTimer = setInterval(() => document.querySelectorAll('[data-cd]').forEach((el) => { el.innerHTML = countdown(el.dataset.cd, el.dataset.end); }), 30000);
+}
+function ring(done, total) {
+  const r = 26, c = 2 * Math.PI * r, pct = total ? done / total : 0;
+  return `<svg class="ring" width="68" height="68" viewBox="0 0 68 68" role="img" aria-label="${done} of ${total} confirmed">
+    <circle cx="34" cy="34" r="${r}" fill="none" stroke="#E4E0D6" stroke-width="7"/>
+    <circle class="ring-fill" cx="34" cy="34" r="${r}" fill="none" stroke="#0F6E6A" stroke-width="7" stroke-linecap="round"
+      stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct)}" style="--from:${c}" transform="rotate(-90 34 34)"/>
+    <text x="34" y="39" text-anchor="middle" font-size="16" font-weight="700" fill="#16181D">${done}/${total}</text></svg>`;
+}
+function celebrate(anchor) {
+  if (reduceMotion || !anchor) return;
+  const box = anchor.getBoundingClientRect();
+  for (let i = 0; i < 18; i++) {
+    const d = document.createElement('span');
+    d.className = 'spark';
+    d.style.left = box.left + box.width / 2 + 'px'; d.style.top = box.top + window.scrollY + 'px';
+    d.style.background = HUES[i % HUES.length];
+    d.style.setProperty('--dx', (Math.random() * 240 - 120).toFixed(0) + 'px');
+    d.style.setProperty('--dy', (-60 - Math.random() * 140).toFixed(0) + 'px');
+    document.body.appendChild(d);
+    setTimeout(() => d.remove(), 1100);
+  }
+}
+
 async function api(path, opts = {}) {
   const res = await fetch(path, {
     method: opts.method || 'GET',
@@ -44,12 +89,12 @@ function smsGroup(nums) {
   return isIOS ? `sms:/open?addresses=${list.join(',')}` : `sms:${list.join(',')}`;
 }
 function initials(name) { return esc((name || '?').trim().charAt(0).toUpperCase()); }
-function avatar(p) { return `<div class="avatar">${p.photo && !/avatar|default/i.test(p.photo) ? `<img src="${esc(p.photo)}" alt="">` : initials(p.name)}</div>`; }
+function avatar(p) { return `<div class="avatar" style="background:${hueFor(p.name)}1F;color:${hueFor(p.name)}">${p.photo && !/avatar|default/i.test(p.photo) ? `<img src="${esc(p.photo)}" alt="">` : initials(p.name)}</div>`; }
 
 function setNav(active) {
   const links = [['#/', 'Home', 'home']];
   // short labels keep the bar on one line on phones
-  if (ME?.role.canLead) links.push(['#/roster', 'Roster', 'roster'], ['#/compose', 'Message', 'compose']);
+  if (ME?.role.canLead) links.push(['#/compose', 'Message', 'compose']);
   if (ME?.role.coordinator) links.push(['#/reminders', 'Reminders', 'reminders'], ['#/setup', 'Setup', 'setup']);
   nav.innerHTML = links.map(([h, t, k]) => `<a href="${h}" class="${k === active ? 'on' : ''}">${t}</a>`).join('');
 }
@@ -79,47 +124,153 @@ async function renderHome() {
   setNav('home');
   const me = ME;
   const pushOn = 'Notification' in window && Notification.permission === 'granted' && me.pushDevices > 0;
-  const servingHtml = me.serving.length ? me.serving.map((s) => `
-    <section class="card">
-      <span class="small muted" style="font-weight:700;letter-spacing:.04em">YOU’RE SERVING</span>
-      <h2 style="font-size:21px">${esc(s.position || s.team)}${s.times.length ? ' · ' + s.times.map((t) => esc(t.label)).join(' & ') : ''}</h2>
-      <div class="stack muted" style="gap:2px">
-        <span>${esc(s.plan)}</span>
-        <span>${esc(s.team)}${s.serviceType ? ' · ' + esc(s.serviceType) : ''}</span>
-        <span class="status-${esc(s.status)}" style="font-weight:700">${STATUS[s.status] || ''}</span>
-      </div>
-    </section>`).join('') : `<section class="card"><h2>No upcoming serving dates</h2><p class="muted" style="margin:0">When you’re scheduled in Planning Center, it will show up here.</p></section>`;
 
-  const groups = {};
-  for (const r of me.rooms) (groups[r.planId] ||= []).push(r);
-  const roomsHtml = me.rooms.length ? Object.values(groups).map((rooms) => `<span class="small muted" style="font-weight:700;padding:4px 4px 0">${esc(rooms[0].planLabel)}</span>` + rooms.map((r) => `
-    <a class="list-item" href="#/chat/${encodeURIComponent(r.id)}">
-      <div class="avatar" style="border-radius:12px;background:${r.kind === 'team' ? 'var(--warm)' : 'var(--accent-soft)'};font-size:12px">${r.kind === 'day' ? 'ALL' : r.kind === 'time' ? 'SVC' : 'TEAM'}</div>
-      <div class="grow stack" style="gap:0">
-        <span style="font-weight:700">${esc(r.short)}</span>
-        <span class="small muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${r.last ? esc(r.last.name.split(' ')[0] + ': ' + r.last.body) : `${r.members} ${r.members === 1 ? "person" : "people"}`}</span>
-      </div>${ICON.chev}
-    </a>`).join('')).join('') : '<p class="muted small" style="margin:0">Chats appear when you’re scheduled.</p>';
+  // One block per upcoming day: big buttons for All services and each service time.
+  const plans = [];
+  for (const r of me.rooms) {
+    let p = plans.find((x) => x.id === r.planId);
+    if (!p) { p = { id: r.planId, label: r.planLabel, day: null, times: [], teams: [] }; plans.push(p); }
+    if (r.kind === 'day') p.day = r;
+    if (r.kind === 'time') p.times.push(r);
+    if (r.kind === 'team') p.teams.push(r);
+  }
+  const bigBtn = (r, label, sub) => `
+    <a class="svc-btn ${r.kind === 'day' ? 'all' : ''}" href="#/svc/${encodeURIComponent(r.id)}">
+      <span class="grow stack" style="gap:2px"><span class="svc-title">${esc(label)}</span>
+        <span class="small">${esc(sub)} · <span data-cd="${esc(r.startsAt || '')}" data-end="${esc(r.endsAt || '')}">${countdown(r.startsAt, r.endsAt)}</span></span></span>${ICON.chev}
+    </a>`;
+  const plansHtml = plans.map((p) => `
+    <section class="stack">
+      <h2>${esc(p.label)}</h2>
+      ${p.day ? bigBtn(p.day, 'All services', `${p.day.members} serving`) : ''}
+      ${p.times.map((t) => bigBtn(t, t.short, `${t.members} serving`)).join('')}
+      ${p.teams.length ? `<div class="stack" style="gap:6px;margin-top:4px">${p.teams.map((t) => `<a class="list-item" href="#/chat/${encodeURIComponent(t.id)}" style="padding:10px 14px">
+        <span class="grow"><b>${esc(t.short)}</b> <span class="small muted">team chat</span></span>${ICON.chev}</a>`).join('')}</div>` : ''}
+    </section>`).join('');
 
+  const servingHtml = me.serving.filter((s) => s.status !== 'D').map((s) => `
+    <div class="notice"><b>You’re serving:</b> ${esc(s.position || s.team)}${s.times.length ? ' · ' + s.times.map((t) => esc(t.label)).join(' & ') : ''} · ${esc(s.plan)}
+      <span class="status-${esc(s.status)}" style="font-weight:700"> · ${STATUS[s.status] || ''}</span></div>`).join('');
+
+  const next = me.serving.filter((x) => x.status !== 'D' && x.times[0]).sort((a, b) => a.times[0].startsAt.localeCompare(b.times[0].startsAt))[0];
   app.innerHTML = `
-    <h1>Hi ${esc(me.me.first || me.me.name)}</h1>
+    <section class="hero-card">
+      <span class="small" style="opacity:.85;font-weight:700;letter-spacing:.06em">${new Date().getHours() < 12 ? 'GOOD MORNING' : new Date().getHours() < 17 ? 'GOOD AFTERNOON' : 'GOOD EVENING'}</span>
+      <h1>Hi ${esc(me.me.first || me.me.name)}</h1>
+      ${next ? `<span>You’re serving <b>${esc(next.position || next.team)}</b> at ${esc(next.times.map((t) => t.label).join(' & '))} · <span data-cd="${esc(next.times[0].startsAt)}">${countdown(next.times[0].startsAt)}</span></span>`
+        : '<span>Thanks for being part of the team.</span>'}
+    </section>
     ${isIOS && !standalone ? installHint() : ''}
-    ${pushOn ? '' : `<section class="card">
+    ${servingHtml}
+    ${plansHtml || `<section class="card"><h2>No upcoming services</h2><p class="muted" style="margin:0">When you’re scheduled in Planning Center, your services show up here.</p></section>`}
+    ${pushOn ? '<button class="btn ghost small" id="testPush">Send me a test notification</button>' : `<section class="card">
       <h2>Turn on notifications</h2>
-      <p class="muted" style="margin:0">Get your serving reminders and team messages on this phone.</p>
+      <p class="muted" style="margin:0">Get your serving reminders and team updates on this phone.</p>
       <button class="btn" id="pushBtn">Turn on notifications</button>
       <div id="pushMsg"></div>
     </section>`}
-    ${servingHtml}
-    <div class="section-head"><h2>Your chats</h2></div>
-    <div class="stack">${roomsHtml}</div>
-    ${pushOn ? '<button class="btn ghost small" id="testPush">Send me a test notification</button>' : ''}
     <a class="small muted" href="/auth/logout" style="text-align:center;padding:12px">Sign out</a>`;
+  startTicks();
   document.getElementById('pushBtn')?.addEventListener('click', enablePush);
   document.getElementById('testPush')?.addEventListener('click', async (e) => {
     e.target.disabled = true;
     try { await api('/api/push/test', { method: 'POST', body: {} }); e.target.textContent = 'Sent! Check your notifications.'; }
     catch (err) { e.target.textContent = err.message; }
+  });
+}
+
+/* ---------------- One service (or all services) ---------------- */
+
+async function renderService(roomId) {
+  setNav('home');
+  const room = ME.rooms.find((r) => r.id === roomId);
+  if (!room) { app.innerHTML = '<div class="error">You’re not scheduled for this service.</div>'; return; }
+  app.innerHTML = '<p class="muted">Loading…</p>';
+  let data;
+  try { data = await api(`/api/roster?plan=${encodeURIComponent(room.planId)}`); }
+  catch (e) { app.innerHTML = `<div class="error">${esc(e.message)}</div>`; return; }
+  const timeId = room.kind === 'time' ? room.timeId : null;
+  const inScope = (p) => !timeId || p.timeIds.includes(timeId);
+  const teams = data.teams.map((t) => ({ ...t, people: t.people.filter(inScope) })).filter((t) => t.people.length);
+  const everyone = teams.flatMap((t) => t.people);
+  const nums = everyone.filter((p) => p.status !== 'D' && p.phone).map((p) => p.phone);
+  const canLead = ME.role.canLead;
+  const title = room.kind === 'day' ? 'All services' : room.short;
+  const timeLabel = (p) => data.times.filter((x) => p.timeIds.includes(x.id)).map((x) => x.label).join(' & ');
+  const count = (s) => everyone.filter((p) => p.status === s).length;
+
+  app.innerHTML = `
+    <div class="row"><a href="#/" class="small" style="font-weight:700">‹ Home</a></div>
+    <section class="card" style="flex-direction:row;align-items:center;gap:16px">
+      ${ring(count('C'), everyone.length)}
+      <div class="grow stack" style="gap:2px"><h1>${esc(title)}</h1><span class="muted">${esc(room.planLabel)}</span>
+        <span class="small" data-cd="${esc(room.startsAt || '')}" data-end="${esc(room.endsAt || '')}">${countdown(room.startsAt, room.endsAt)}</span></div>
+    </section>
+    <div class="actions">
+      <a class="action" href="#/chat/${encodeURIComponent(room.id)}">${ICON.text}<span>Group chat</span></a>
+      ${nums.length ? `<a class="action" href="${smsGroup(nums)}">${ICON.phone}<span>Text everyone</span></a>` : ''}
+      ${canLead ? `<button class="action" id="updBtn">${ICON.send}<span>Send update</span></button>` : ''}
+    </div>
+    ${canLead ? `<section class="card" id="upd" hidden>
+      <h2>Update for ${esc(title.toLowerCase() === 'all services' ? 'everyone serving' : 'the ' + title)}</h2>
+      <span class="small muted">Goes only to the ${room.members} people scheduled ${room.kind === 'day' ? 'that day' : 'for this service'}: push notification plus the group chat.</span>
+      <textarea id="updText" rows="4" placeholder="e.g. Parking lot B is closed, please use the overflow lot."></textarea>
+      <div class="seg" role="group" aria-label="When"><button data-when="now" class="on">Send now</button><button data-when="later">Schedule</button></div>
+      <label class="field" id="whenWrap" hidden>Send at<input type="datetime-local" id="updAt"></label>
+      <button class="btn" id="updSend">Send update</button>
+      <div id="updOut"></div>
+      <a class="small" href="#/compose/${encodeURIComponent(room.planId)}">Write the full weekend schedule message instead</a>
+    </section>` : ''}
+    <div class="row small" style="gap:16px">
+      <span><b>${count('C')}</b> confirmed</span><span><b class="status-U">${count('U')}</b> pending</span><span><b class="status-D">${count('D')}</b> declined</span>
+    </div>
+    ${teams.map((t) => `
+      <section class="stack">
+        <div class="section-head"><h2>${esc(t.name)}</h2>
+          ${t.canContact && t.people.some((p) => p.phone) ? `<a class="small" style="font-weight:700;padding:8px 0" href="${smsGroup(t.people.filter((p) => p.status !== 'D').map((p) => p.phone))}">Text team</a>` : ''}
+        </div>
+        ${t.people.map((p) => `
+          <div class="list-item">
+            ${avatar(p)}
+            <div class="grow stack" style="gap:0">
+              <span style="font-weight:700">${esc(p.name)}${p.lead ? ' <span class="pill" style="font-size:11px;padding:1px 8px">Lead</span>' : ''}</span>
+              <span class="small"><span class="status-${esc(p.status)}">${STATUS[p.status] || ''}</span> · ${esc(p.position || 'Team member')}${!timeId && data.times.length > 1 ? ' · ' + esc(timeLabel(p)) : ''}</span>
+            </div>
+            ${p.phone ? `<a class="icon-btn" href="sms:${esc(phoneHref(p.phone))}" aria-label="Text ${esc(p.name)}">${ICON.text}</a>
+            <a class="icon-btn solid" href="tel:${esc(phoneHref(p.phone))}" aria-label="Call ${esc(p.name)}">${ICON.phone}</a>` : ''}
+          </div>`).join('')}
+      </section>`).join('') || '<p class="muted">No one is scheduled for this service yet.</p>'}`;
+
+  startTicks();
+  if (!canLead) return;
+  let when = 'now';
+  document.getElementById('updBtn').addEventListener('click', () => {
+    const box = document.getElementById('upd'); box.hidden = !box.hidden; if (!box.hidden) document.getElementById('updText').focus();
+  });
+  app.querySelectorAll('[data-when]').forEach((b) => b.addEventListener('click', () => {
+    when = b.dataset.when;
+    app.querySelectorAll('[data-when]').forEach((x) => x.classList.toggle('on', x === b));
+    document.getElementById('whenWrap').hidden = when !== 'later';
+    document.getElementById('updSend').textContent = when === 'later' ? 'Schedule update' : 'Send update';
+  }));
+  document.getElementById('updSend').addEventListener('click', async (e) => {
+    const out = document.getElementById('updOut');
+    const text = document.getElementById('updText').value.trim();
+    if (!text) { out.innerHTML = '<div class="error">Type your update first.</div>'; return; }
+    const body = { room: room.id, body: text, announce: true };
+    if (when === 'later') {
+      const v = document.getElementById('updAt').value;
+      if (!v || new Date(v).getTime() < Date.now() + 60000) { out.innerHTML = '<div class="error">Pick a time in the future.</div>'; return; }
+      body.sendAt = new Date(v).getTime();
+    }
+    e.target.disabled = true;
+    try {
+      const r = await api('/api/messages', { method: 'POST', body });
+      out.innerHTML = `<div class="notice pop">${r.scheduled ? 'Scheduled. It goes out within 5 minutes of that time.' : `Sent to the ${room.members} people ${room.kind === 'day' ? 'serving that day' : 'on this service'}.`}</div>`;
+      document.getElementById('updText').value = '';
+      celebrate(e.target);
+    } catch (err) { out.innerHTML = `<div class="error">${esc(err.message)}</div>`; }
+    e.target.disabled = false;
   });
 }
 
@@ -206,7 +357,7 @@ async function renderChat(roomId) {
   let lastId = 0;
   const canAnnounce = ME.role.canLead;
   app.innerHTML = `
-    <div class="row"><a href="#/" class="small" style="font-weight:700">‹ Home</a></div>
+    <div class="row"><a href="${room.kind === 'team' ? '#/' : '#/svc/' + encodeURIComponent(room.id)}" class="small" style="font-weight:700">‹ Back</a></div>
     <div class="stack" style="gap:2px"><h1 style="font-size:21px">${esc(room.name)}</h1>
       <span class="small muted">Only the ${room.members} people scheduled ${room.kind === 'team' ? 'on this team' : room.kind === 'time' ? 'for this service' : 'that day'}${room.kind === 'team' ? ' and its leads' : ''} are in this chat.</span></div>
     <div class="chat" id="chat"><p class="muted small">Loading…</p></div>
@@ -350,7 +501,8 @@ async function renderCompose(planId) {
       e.target.disabled = true;
       try {
         const r = await api('/api/messages', { method: 'POST', body });
-        out.innerHTML = `<div class="notice">${r.scheduled ? `Scheduled for ${new Date(body.sendAt).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' })}. It goes out within 5 minutes of that time.` : 'Sent! Your team is getting it now.'}</div>`;
+        celebrate(e.target);
+        out.innerHTML = `<div class="notice pop">${r.scheduled ? `Scheduled for ${new Date(body.sendAt).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' })}. It goes out within 5 minutes of that time.` : 'Sent! Your team is getting it now.'}</div>`;
         loadScheduled();
       } catch (err) { out.innerHTML = `<div class="error">${esc(err.message)}</div>`; }
       e.target.disabled = false;
@@ -496,6 +648,7 @@ async function route() {
     if (page === 'roster' && ME.role.canLead) return await renderRoster(a);
     if (page === 'compose' && ME.role.canLead) return await renderCompose(a);
     if (page === 'chat' && a) return await renderChat(a);
+    if (page === 'svc' && a) return await renderService(a);
     if (page === 'reminders' && ME.role.coordinator) return await renderReminders();
     if (page === 'setup' && ME.role.coordinator) return await renderSetup();
     ME = await api('/api/me');
