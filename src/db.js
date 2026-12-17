@@ -15,6 +15,9 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS messages_room ON messages(room, id)`,
   `CREATE TABLE IF NOT EXISTS scheduled (id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT, person_id TEXT, name TEXT, body TEXT, send_at INTEGER, sent INTEGER DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS push_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, person_id TEXT, title TEXT, body TEXT, url TEXT, created_at INTEGER, tries INTEGER DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS reads (person_id TEXT, room TEXT, last_id INTEGER, PRIMARY KEY (person_id, room))`,
+  `CREATE TABLE IF NOT EXISTS inbox (id INTEGER PRIMARY KEY AUTOINCREMENT, person_id TEXT, title TEXT, body TEXT, url TEXT, created_at INTEGER, read_at INTEGER)`,
+  `CREATE INDEX IF NOT EXISTS inbox_person ON inbox(person_id, id)`,
   `CREATE TABLE IF NOT EXISTS reminder_log (key TEXT PRIMARY KEY, created_at INTEGER)`,
   `CREATE TABLE IF NOT EXISTS sync_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, ok INTEGER, note TEXT)`,
 ];

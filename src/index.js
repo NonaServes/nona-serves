@@ -221,6 +221,12 @@ async function api(req, env, url, ectx) {
       ? (await db.prepare(`SELECT room, body, name, MAX(id) AS id, created_at FROM messages WHERE room IN (${rooms.map(() => '?').join(',')}) GROUP BY room`).bind(...rooms.map((r) => r.id)).all()).results
       : [];
     const subs = await db.prepare('SELECT COUNT(*) AS n FROM subscriptions WHERE person_id = ?').bind(session.pid).first();
+    const unread = rooms.length
+      ? (await db.prepare(`SELECT m.room, COUNT(*) AS n FROM messages m LEFT JOIN reads r ON r.room = m.room AND r.person_id = ?
+          WHERE m.room IN (${rooms.map(() => '?').join(',')}) AND m.id > COALESCE(r.last_id, 0) AND m.person_id != ? GROUP BY m.room`)
+          .bind(session.pid, ...rooms.map((r) => r.id), session.pid).all()).results
+      : [];
+    const inboxUnread = (await db.prepare('SELECT COUNT(*) AS n FROM inbox WHERE person_id = ? AND read_at IS NULL').bind(session.pid).first()).n;
     const serving = ctx.mine.map((a) => {
       const plan = ctx.plans.find((p) => p.id === a.plan_id);
       if (!plan) return null;
@@ -238,8 +244,9 @@ async function api(req, env, url, ectx) {
       role: { coordinator: ctx.isCoordinator, leadTeamIds: ctx.leadTeamIds, canLead },
       vapidPublicKey: vapid.publicKey,
       pushDevices: subs?.n || 0,
+      inboxUnread,
       serving,
-      rooms: rooms.map((r) => ({ ...r, last: last.find((l) => l.room === r.id) || null })),
+      rooms: rooms.map((r) => ({ ...r, last: last.find((l) => l.room === r.id) || null, unread: unread.find((u) => u.room === r.id)?.n || 0 })),
       plans: canLead ? ctx.plans.map((p) => ({ id: p.id, label: planLabel(ctx, p), serviceType: p.service_type_name })) : [],
     });
   }
@@ -281,6 +288,12 @@ async function api(req, env, url, ectx) {
     if (!r) throw httpError(403, 'You’re not in this chat.');
     const after = Number(url.searchParams.get('after') || 0);
     const rows = (await db.prepare('SELECT * FROM messages WHERE room = ? AND id > ? ORDER BY id DESC LIMIT 200').bind(room, after).all()).results.reverse();
+    if (rows.length) {
+      await db.prepare(`INSERT INTO reads (person_id, room, last_id) VALUES (?,?,?) ON CONFLICT(person_id, room) DO UPDATE SET last_id = MAX(reads.last_id, excluded.last_id)`)
+        .bind(session.pid, room, rows[rows.length - 1].id).run();
+      // Opening a chat also clears its notes in Updates.
+      await db.prepare('UPDATE inbox SET read_at = ? WHERE person_id = ? AND read_at IS NULL AND url = ?').bind(Date.now(), session.pid, `/#/chat/${encodeURIComponent(room)}`).run();
+    }
     return json({ room: r, messages: rows, me: session.pid });
   }
 
@@ -298,11 +311,20 @@ async function api(req, env, url, ectx) {
         return json({ scheduled: true });
       }
     }
-    await postMessage(env, r.id, r.name, session.pid, session.name, text, announce ? 'announcement' : 'chat');
+    await postMessage(env, r.id, r.short || r.name, session.pid, session.name, text, announce ? 'announcement' : 'chat');
     ectx.waitUntil(drainPushQueue(env, 40));
     return json({ ok: true });
   }
 
+  if (path === '/api/inbox' && method === 'GET') {
+    const rows = (await db.prepare('SELECT * FROM inbox WHERE person_id = ? ORDER BY id DESC LIMIT 60').bind(session.pid).all()).results;
+    return json({ items: rows });
+  }
+  if (path === '/api/inbox/read' && method === 'POST') {
+    await db.prepare('UPDATE inbox SET read_at = ? WHERE person_id = ? AND read_at IS NULL').bind(Date.now(), session.pid).run();
+    await db.prepare('DELETE FROM inbox WHERE person_id = ? AND id NOT IN (SELECT id FROM inbox WHERE person_id = ? ORDER BY id DESC LIMIT 200)').bind(session.pid, session.pid).run();
+    return json({ ok: true });
+  }
   if (path === '/api/scheduled' && method === 'GET') {
     const rows = (await db.prepare('SELECT * FROM scheduled WHERE sent = 0 ORDER BY send_at').all()).results;
     const rooms = await roomsFor(ctx);

@@ -77,8 +77,11 @@ export async function queuePush(db, personIds, title, body, url) {
   const now = Date.now();
   const unique = [...new Set(personIds)];
   if (!unique.length) return;
-  await db.batch(unique.map((pid) =>
-    db.prepare('INSERT INTO push_queue (person_id, title, body, url, created_at) VALUES (?, ?, ?, ?, ?)').bind(pid, title, body, url, now)));
+  await db.batch(unique.flatMap((pid) => [
+    db.prepare('INSERT INTO push_queue (person_id, title, body, url, created_at) VALUES (?, ?, ?, ?, ?)').bind(pid, title, body, url, now),
+    // The same note goes in the person's Updates list, so it shows with a red dot in the app too.
+    db.prepare('INSERT INTO inbox (person_id, title, body, url, created_at) VALUES (?, ?, ?, ?, ?)').bind(pid, title, body, url, now),
+  ]));
 }
 
 // Sends queued pushes, spending at most `budget` network calls. Returns calls used.

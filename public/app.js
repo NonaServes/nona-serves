@@ -96,7 +96,7 @@ function setNav(active) {
   // short labels keep the bar on one line on phones
   if (ME?.role.canLead) links.push(['#/compose', 'Message', 'compose']);
   if (ME?.role.coordinator) links.push(['#/reminders', 'Reminders', 'reminders'], ['#/setup', 'Setup', 'setup']);
-  nav.innerHTML = links.map(([h, t, k]) => `<a href="${h}" class="${k === active ? 'on' : ''}">${t}</a>`).join('');
+  nav.innerHTML = links.length > 1 ? links.map(([h, t, k]) => `<a href="${h}" class="${k === active ? 'on' : ''}">${t}</a>`).join('') : '';
 }
 
 function renderSignIn() {
@@ -120,12 +120,11 @@ function installHint() {
 
 /* ---------------- Home ---------------- */
 
-async function renderHome() {
-  setNav('home');
-  const me = ME;
-  const pushOn = 'Notification' in window && Notification.permission === 'granted' && me.pushDevices > 0;
+const dot = (n) => (n > 0 ? `<span class="dot" aria-label="${n} new">${n > 9 ? '9+' : n}</span>` : '');
+const BELL = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>';
+const fmtDay = (iso) => new Date(iso).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
 
-  // One block per upcoming day: big buttons for All services and each service time.
+function groupPlans(me) {
   const plans = [];
   for (const r of me.rooms) {
     let p = plans.find((x) => x.id === r.planId);
@@ -134,41 +133,78 @@ async function renderHome() {
     if (r.kind === 'time') p.times.push(r);
     if (r.kind === 'team') p.teams.push(r);
   }
-  const bigBtn = (r, label, sub) => `
-    <a class="svc-btn ${r.kind === 'day' ? 'all' : ''}" href="#/svc/${encodeURIComponent(r.id)}">
-      <span class="grow stack" style="gap:2px"><span class="svc-title">${esc(label)}</span>
-        <span class="small">${esc(sub)} · <span data-cd="${esc(r.startsAt || '')}" data-end="${esc(r.endsAt || '')}">${countdown(r.startsAt, r.endsAt)}</span></span></span>${ICON.chev}
-    </a>`;
-  const plansHtml = plans.map((p) => `
-    <section class="stack">
-      <h2>${esc(p.label)}</h2>
-      ${p.day ? bigBtn(p.day, 'All services', `${p.day.members} serving`) : ''}
-      ${p.times.map((t) => bigBtn(t, t.short, `Arrive ${t.arrive} · ${t.members} serving`)).join('')}
-      ${p.teams.length ? `<div class="stack" style="gap:6px;margin-top:4px">${p.teams.map((t) => `<a class="list-item" href="#/chat/${encodeURIComponent(t.id)}" style="padding:10px 14px">
-        <span class="grow"><b>${esc(t.short)}</b> <span class="small muted">team chat</span></span>${ICON.chev}</a>`).join('')}</div>` : ''}
-    </section>`).join('');
+  return plans;
+}
 
-  const servingHtml = me.serving.filter((s) => s.status !== 'D').map((s) => `
-    <div class="notice"><b>You’re serving:</b> ${esc(s.position || s.team)}${s.times.length ? ' · Service ' + s.times.map((t) => esc(t.label)).join(' & ') + ' · Arrive ' + esc(s.times[0].arrive) : ''} · ${esc(s.plan)}
-      <span class="status-${esc(s.status)}" style="font-weight:700"> · ${STATUS[s.status] || ''}</span></div>`).join('');
-
+async function renderHome() {
+  setNav('home');
+  const me = ME;
+  const pushOn = 'Notification' in window && Notification.permission === 'granted' && me.pushDevices > 0;
+  const plans = groupPlans(me);
+  const unreadFor = (planId, timeId) => me.rooms.filter((r) => r.planId === planId && (r.kind !== 'time' || !timeId || r.timeId === timeId)).reduce((n, r) => n + (r.unread || 0), 0);
   const next = me.serving.filter((x) => x.status !== 'D' && x.times[0]).sort((a, b) => a.times[0].startsAt.localeCompare(b.times[0].startsAt))[0];
-  app.innerHTML = `
+  const hour = new Date().getHours();
+
+  const hero = `
     <section class="hero-card">
-      <span class="small" style="opacity:.85;font-weight:700;letter-spacing:.06em">${new Date().getHours() < 12 ? 'GOOD MORNING' : new Date().getHours() < 17 ? 'GOOD AFTERNOON' : 'GOOD EVENING'}</span>
-      <h1>Hi ${esc(me.me.first || me.me.name)}</h1>
-      ${next ? `<span>You’re serving <b>${esc(next.position || next.team)}</b> at ${esc(next.times.map((t) => t.label).join(' & '))}. Arrive by <b>${esc(next.times[0].arrive)}</b> · <span data-cd="${esc(next.times[0].startsAt)}">${countdown(next.times[0].startsAt)}</span></span>`
+      <div class="row" style="align-items:flex-start">
+        <div class="grow stack" style="gap:6px">
+          <span class="small" style="opacity:.85;font-weight:700;letter-spacing:.06em">${hour < 12 ? 'GOOD MORNING' : hour < 17 ? 'GOOD AFTERNOON' : 'GOOD EVENING'}</span>
+          <h1>Hi ${esc(me.me.first || me.me.name)}</h1>
+        </div>
+        <a class="bell" href="#/updates" aria-label="Updates${me.inboxUnread ? `, ${me.inboxUnread} new` : ''}">${BELL}${dot(me.inboxUnread)}</a>
+      </div>
+      ${next ? `<span>Next up: <b>${esc(next.position || next.team)}</b> · ${esc(fmtDay(next.times[0].startsAt))}<br>Arrive by <b>${esc(next.times[0].arrive)}</b> · <span data-cd="${esc(next.times[0].startsAt)}">${countdown(next.times[0].startsAt)}</span></span>`
         : '<span>Thanks for being part of the team.</span>'}
-    </section>
-    ${isIOS && !standalone ? installHint() : ''}
-    ${servingHtml}
-    ${plansHtml || `<section class="card"><h2>No upcoming services</h2><p class="muted" style="margin:0">When you’re scheduled in Planning Center, your services show up here.</p></section>`}
-    ${pushOn ? '<button class="btn ghost small" id="testPush">Send me a test notification</button>' : `<section class="card">
+    </section>`;
+
+  const pushCard = pushOn ? '' : `<section class="card">
       <h2>Turn on notifications</h2>
       <p class="muted" style="margin:0">Get your serving reminders and team updates on this phone.</p>
       <button class="btn" id="pushBtn">Turn on notifications</button>
       <div id="pushMsg"></div>
-    </section>`}
+    </section>`;
+
+  let body = '';
+  if (!me.role.canLead) {
+    // Volunteers: just their schedule, simply.
+    const mine = me.serving.filter((s) => s.times.length).sort((a, b) => a.times[0].startsAt.localeCompare(b.times[0].startsAt));
+    body = `
+      <div class="section-head"><h2>Your schedule</h2></div>
+      ${mine.length ? mine.map((s) => {
+        const t = s.times[0];
+        const room = me.rooms.find((r) => r.kind === 'time' && r.timeId === t.id) || me.rooms.find((r) => r.kind === 'day' && r.planId === s.planId);
+        const n = unreadFor(s.planId, t.id);
+        const d = new Date(t.startsAt);
+        return `<a class="sched" href="${room ? '#/svc/' + encodeURIComponent(room.id) : '#/'}">
+          <div class="date"><span>${esc(d.toLocaleDateString([], { month: 'short' }).toUpperCase())}</span><b>${d.getDate()}</b></div>
+          <div class="grow stack" style="gap:2px">
+            <span class="svc-title" style="font-size:18px">${esc(s.times.map((x) => x.label).join(' & '))} service</span>
+            <span class="small"><b>Arrive ${esc(t.arrive)}</b> · ${esc(s.position || s.team)}</span>
+            <span class="small"><span class="status-${esc(s.status)}">${STATUS[s.status] || ''}</span> · <span data-cd="${esc(t.startsAt)}">${countdown(t.startsAt)}</span></span>
+          </div>${dot(n)}${ICON.chev}</a>`;
+      }).join('') : '<section class="card"><h2>Nothing scheduled yet</h2><p class="muted" style="margin:0">When you’re scheduled in Planning Center, it shows up here.</p></section>'}
+      ${me.rooms.length ? `<div class="section-head" style="margin-top:4px"><h2>Your chats</h2></div>
+        <div class="stack">${me.rooms.map((r) => `<a class="list-item" href="#/chat/${encodeURIComponent(r.id)}" style="padding:12px 14px">
+          <div class="grow stack" style="gap:0"><span style="font-weight:700">${esc(r.short)}</span><span class="small muted">${esc(r.planLabel)}</span></div>${dot(r.unread)}${ICON.chev}</a>`).join('')}</div>` : ''}`;
+  } else {
+    const bigBtn = (r, label, sub, n) => `
+      <a class="svc-btn ${r.kind === 'day' ? 'all' : ''}" href="#/svc/${encodeURIComponent(r.id)}">
+        <span class="grow stack" style="gap:2px"><span class="svc-title">${esc(label)}</span>
+          <span class="small">${esc(sub)} · <span data-cd="${esc(r.startsAt || '')}" data-end="${esc(r.endsAt || '')}">${countdown(r.startsAt, r.endsAt)}</span></span></span>${dot(n)}${ICON.chev}
+      </a>`;
+    body = plans.map((p) => `
+      <section class="stack">
+        <h2>${esc(p.label)}</h2>
+        ${p.day ? bigBtn(p.day, 'All services', `${p.day.members} serving`, p.day.unread) : ''}
+        ${p.times.map((t) => bigBtn(t, t.short, `Arrive ${t.arrive} · ${t.members} serving`, t.unread)).join('')}
+        ${p.teams.length ? `<div class="stack" style="gap:6px;margin-top:4px">${p.teams.map((t) => `<a class="list-item" href="#/chat/${encodeURIComponent(t.id)}" style="padding:10px 14px">
+          <span class="grow"><b>${esc(t.short)}</b> <span class="small muted">team chat</span></span>${dot(t.unread)}${ICON.chev}</a>`).join('')}</div>` : ''}
+      </section>`).join('') || `<section class="card"><h2>No upcoming services</h2><p class="muted" style="margin:0">Services show up here after they sync from Planning Center.</p></section>`;
+  }
+
+  app.innerHTML = `${hero}${isIOS && !standalone ? installHint() : ''}${body}
+    ${pushOn ? '<button class="btn ghost small" id="testPush">Send me a test notification</button>' : pushCard}
     <a class="small muted" href="/auth/logout" style="text-align:center;padding:12px">Sign out</a>`;
   startTicks();
   document.getElementById('pushBtn')?.addEventListener('click', enablePush);
@@ -177,6 +213,25 @@ async function renderHome() {
     try { await api('/api/push/test', { method: 'POST', body: {} }); e.target.textContent = 'Sent! Check your notifications.'; }
     catch (err) { e.target.textContent = err.message; }
   });
+}
+
+/* ---------------- Updates (reminders and announcements) ---------------- */
+
+async function renderUpdates() {
+  setNav('home');
+  const { items } = await api('/api/inbox');
+  app.innerHTML = `
+    <div class="row"><a href="#/" class="small" style="font-weight:700">‹ Home</a></div>
+    <h1>Updates</h1>
+    ${items.length ? `<div class="stack">${items.map((it) => `
+      <a class="list-item update ${it.read_at ? '' : 'new'}" href="${esc((it.url || '/').replace(/^\//, '') || '#/')}">
+        <div class="grow stack" style="gap:2px">
+          <span style="font-weight:700">${esc(it.title)}</span>
+          <span class="small" style="color:var(--ink2)">${esc(it.body)}</span>
+          <span class="small muted">${esc(new Date(it.created_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</span>
+        </div>${it.read_at ? '' : '<span class="dot" aria-label="New"></span>'}
+      </a>`).join('')}</div>` : '<section class="card"><h2>You’re all caught up</h2><p class="muted" style="margin:0">Reminders and team updates will show up here.</p></section>'}`;
+  api('/api/inbox/read', { method: 'POST', body: {} }).then(() => { if (ME) ME.inboxUnread = 0; }).catch(() => {});
 }
 
 /* ---------------- One service (or all services) ---------------- */
@@ -208,7 +263,7 @@ async function renderService(roomId) {
         <span class="small" data-cd="${esc(room.startsAt || '')}" data-end="${esc(room.endsAt || '')}">${countdown(room.startsAt, room.endsAt)}</span></div>
     </section>
     <div class="actions">
-      <a class="action" href="#/chat/${encodeURIComponent(room.id)}">${ICON.text}<span>Group chat</span></a>
+      <a class="action" href="#/chat/${encodeURIComponent(room.id)}">${ICON.text}<span>Group chat</span>${dot(room.unread)}</a>
       ${nums.length ? `<a class="action" href="${smsGroup(nums)}">${ICON.phone}<span>Text everyone</span></a>` : ''}
       ${canLead ? `<button class="action" id="updBtn">${ICON.send}<span>Send update</span></button>` : ''}
     </div>
@@ -655,6 +710,7 @@ async function route() {
     if (page === 'compose' && ME.role.canLead) return await renderCompose(a);
     if (page === 'chat' && a) return await renderChat(a);
     if (page === 'svc' && a) return await renderService(a);
+    if (page === 'updates') return await renderUpdates();
     if (page === 'reminders' && ME.role.coordinator) return await renderReminders();
     if (page === 'setup' && ME.role.coordinator) return await renderSetup();
     ME = await api('/api/me');

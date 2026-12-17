@@ -113,3 +113,16 @@ main > *:nth-child(5) { animation-delay: .2s; } main > *:nth-child(n+6) { animat
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.dot { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #D93A2B; color: #fff; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 0 0 2px var(--card); animation: pop .4s cubic-bezier(.2,1.4,.4,1) both; }
+.dot:empty { min-width: 10px; width: 10px; height: 10px; padding: 0; }
+.bell { position: relative; width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,.1); color: #fff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.bell .dot { position: absolute; top: -2px; right: -4px; box-shadow: 0 0 0 2px var(--ink); }
+.action { position: relative; }
+.action .dot { position: absolute; top: 8px; right: 10px; }
+.sched { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 22px; background: var(--card); box-shadow: 0 4px 16px rgba(29,33,36,.08); color: var(--ink); text-decoration: none; transition: transform .12s ease; }
+.sched:active { transform: scale(.97); }
+.sched .date { width: 56px; height: 60px; border-radius: 14px; background: var(--ink); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; flex-shrink: 0; }
+.sched .date span { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: #E2B79E; }
+.sched .date b { font-size: 24px; line-height: 1; }
+.update.new { box-shadow: 0 4px 16px rgba(171,105,70,.18); }
