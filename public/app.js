@@ -13,13 +13,13 @@ const ICON = {
   phone: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>',
   text: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
   send: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>',
-  chev: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9AA09F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>',
+  chev: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A8AAAB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>',
 };
 
 
 /* ---------------- a little sparkle ---------------- */
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const HUES = ['#0F6E6A', '#B4532A', '#1F4E9C', '#7A4FA0', '#2F7D3B', '#A6356B', '#8A5A00'];
+const HUES = ['#9A5A39', '#1D2124', '#1F4E9C', '#7A4FA0', '#2F7D3B', '#A6356B', '#8A5A00', '#AB6946'];
 function hueFor(name) { let h = 0; for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) | 0; return HUES[Math.abs(h) % HUES.length]; }
 function countdown(startsAt, endsAt) {
   if (!startsAt) return '';
@@ -41,10 +41,10 @@ function startTicks() {
 function ring(done, total) {
   const r = 26, c = 2 * Math.PI * r, pct = total ? done / total : 0;
   return `<svg class="ring" width="68" height="68" viewBox="0 0 68 68" role="img" aria-label="${done} of ${total} confirmed">
-    <circle cx="34" cy="34" r="${r}" fill="none" stroke="#E4E0D6" stroke-width="7"/>
-    <circle class="ring-fill" cx="34" cy="34" r="${r}" fill="none" stroke="#0F6E6A" stroke-width="7" stroke-linecap="round"
+    <circle cx="34" cy="34" r="${r}" fill="none" stroke="#ECECE9" stroke-width="7"/>
+    <circle class="ring-fill" cx="34" cy="34" r="${r}" fill="none" stroke="#AB6946" stroke-width="7" stroke-linecap="round"
       stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct)}" style="--from:${c}" transform="rotate(-90 34 34)"/>
-    <text x="34" y="39" text-anchor="middle" font-size="16" font-weight="700" fill="#16181D">${done}/${total}</text></svg>`;
+    <text x="34" y="39" text-anchor="middle" font-size="16" font-weight="700" fill="#1D2124">${done}/${total}</text></svg>`;
 }
 function celebrate(anchor) {
   if (reduceMotion || !anchor) return;
@@ -468,7 +468,7 @@ async function renderCompose(planId) {
         <label class="field">Extra instructions (optional)<textarea rows="3" data-note="${esc(t.id)}" placeholder="Huddle in the lobby, then be in your spot 15 minutes before service.">${esc(state.notes[t.id])}</textarea></label></section>`).join('')}
       <section class="card"><h2>Reminders</h2>
         ${state.reminders.map((r, i) => `<div class="row" style="align-items:flex-start"><textarea class="grow" rows="3" data-rem="${i}" aria-label="Reminder">${esc(r)}</textarea>
-          <button class="icon-btn" data-remdel="${i}" aria-label="Remove reminder" style="border:1px solid #D6D1C4">✕</button></div>`).join('')}
+          <button class="icon-btn" data-remdel="${i}" aria-label="Remove reminder" style="border:1px solid #D4D4D0">✕</button></div>`).join('')}
         <button class="btn ghost small" id="addRem">+ Add reminder</button></section>
       <section class="card"><h2>Preview</h2><div class="preview"><div id="preview">${esc(build())}</div></div></section>
       <section class="card">
@@ -546,7 +546,7 @@ async function renderReminders() {
       <label class="check"><input type="checkbox" id="onD" ${r.dayOf?.on ? 'checked' : ''}> <b>Day of: a kind note</b></label>
       <label class="field">Hours before their first service<input type="number" id="hrs" min="1" max="12" value="${esc(r.dayOf?.hoursBefore ?? 3)}"></label>
       <span class="small muted">Each person gets one of these. {first name}, {service} and {arrive} fill in automatically.</span>
-      <div class="stack" id="notes">${(r.notes || []).map((n, i) => `<div class="row" style="align-items:flex-start"><textarea class="grow" rows="3" data-n="${i}" aria-label="Day-of message">${esc(n)}</textarea><button class="icon-btn" data-ndel="${i}" aria-label="Remove" style="border:1px solid #D6D1C4">✕</button></div>`).join('')}</div>
+      <div class="stack" id="notes">${(r.notes || []).map((n, i) => `<div class="row" style="align-items:flex-start"><textarea class="grow" rows="3" data-n="${i}" aria-label="Day-of message">${esc(n)}</textarea><button class="icon-btn" data-ndel="${i}" aria-label="Remove" style="border:1px solid #D4D4D0">✕</button></div>`).join('')}</div>
       <button class="btn ghost small" id="addNote">+ Add a message</button>
       <button class="btn ghost small" id="testNote">Send me one now</button>
     </section>
