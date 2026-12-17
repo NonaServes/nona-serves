@@ -81,22 +81,22 @@ async function renderHome() {
   const pushOn = 'Notification' in window && Notification.permission === 'granted' && me.pushDevices > 0;
   const servingHtml = me.serving.length ? me.serving.map((s) => `
     <section class="card">
-      <span class="small muted" style="font-weight:600;letter-spacing:.04em">YOU’RE SERVING</span>
+      <span class="small muted" style="font-weight:700;letter-spacing:.04em">YOU’RE SERVING</span>
       <h2 style="font-size:21px">${esc(s.position || s.team)}${s.times.length ? ' · ' + s.times.map((t) => esc(t.label)).join(' & ') : ''}</h2>
       <div class="stack muted" style="gap:2px">
         <span>${esc(s.plan)}</span>
         <span>${esc(s.team)}${s.serviceType ? ' · ' + esc(s.serviceType) : ''}</span>
-        <span class="status-${esc(s.status)}" style="font-weight:600">${STATUS[s.status] || ''}</span>
+        <span class="status-${esc(s.status)}" style="font-weight:700">${STATUS[s.status] || ''}</span>
       </div>
     </section>`).join('') : `<section class="card"><h2>No upcoming serving dates</h2><p class="muted" style="margin:0">When you’re scheduled in Planning Center, it will show up here.</p></section>`;
 
   const groups = {};
   for (const r of me.rooms) (groups[r.planId] ||= []).push(r);
-  const roomsHtml = me.rooms.length ? Object.values(groups).map((rooms) => `<span class="small muted" style="font-weight:600;padding:4px 4px 0">${esc(rooms[0].planLabel)}</span>` + rooms.map((r) => `
+  const roomsHtml = me.rooms.length ? Object.values(groups).map((rooms) => `<span class="small muted" style="font-weight:700;padding:4px 4px 0">${esc(rooms[0].planLabel)}</span>` + rooms.map((r) => `
     <a class="list-item" href="#/chat/${encodeURIComponent(r.id)}">
       <div class="avatar" style="border-radius:12px;background:${r.kind === 'team' ? 'var(--warm)' : 'var(--accent-soft)'};font-size:12px">${r.kind === 'day' ? 'ALL' : r.kind === 'time' ? 'SVC' : 'TEAM'}</div>
       <div class="grow stack" style="gap:0">
-        <span style="font-weight:600">${esc(r.short)}</span>
+        <span style="font-weight:700">${esc(r.short)}</span>
         <span class="small muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${r.last ? esc(r.last.name.split(' ')[0] + ': ' + r.last.body) : `${r.members} ${r.members === 1 ? "person" : "people"}`}</span>
       </div>${ICON.chev}
     </a>`).join('')).join('') : '<p class="muted small" style="margin:0">Chats appear when you’re scheduled.</p>';
@@ -178,13 +178,13 @@ async function renderRoster(planId) {
     ${teams.map((t) => `
       <section class="stack">
         <div class="section-head"><h2>${esc(t.name)}</h2>
-          ${t.people.some((p) => p.phone) ? `<a class="small" style="font-weight:600;padding:8px 0" href="${smsGroup(t.people.filter((p) => p.status !== 'D').map((p) => p.phone))}">Text team</a>` : ''}
+          ${t.people.some((p) => p.phone) ? `<a class="small" style="font-weight:700;padding:8px 0" href="${smsGroup(t.people.filter((p) => p.status !== 'D').map((p) => p.phone))}">Text team</a>` : ''}
         </div>
         ${t.people.map((p) => `
           <div class="list-item">
             ${avatar(p)}
             <div class="grow stack" style="gap:0">
-              <span style="font-weight:600">${esc(p.name)}${p.lead ? ' <span class="pill" style="font-size:11px;padding:1px 8px">Lead</span>' : ''}</span>
+              <span style="font-weight:700">${esc(p.name)}${p.lead ? ' <span class="pill" style="font-size:11px;padding:1px 8px">Lead</span>' : ''}</span>
               <span class="small"><span class="status-${esc(p.status)}">${STATUS[p.status] || ''}</span> · ${esc(p.position || 'Team member')}${data.times.length > 1 && rosterState.time === 'all' ? ' · ' + esc(data.times.filter((x) => p.timeIds.includes(x.id)).map((x) => x.label).join(' & ')) : ''}</span>
             </div>
             ${p.phone ? `<a class="icon-btn" href="sms:${esc(phoneHref(p.phone))}" aria-label="Text ${esc(p.name)}">${ICON.text}</a>
@@ -206,7 +206,7 @@ async function renderChat(roomId) {
   let lastId = 0;
   const canAnnounce = ME.role.canLead;
   app.innerHTML = `
-    <div class="row"><a href="#/" class="small" style="font-weight:600">‹ Home</a></div>
+    <div class="row"><a href="#/" class="small" style="font-weight:700">‹ Home</a></div>
     <div class="stack" style="gap:2px"><h1 style="font-size:21px">${esc(room.name)}</h1>
       <span class="small muted">Only the ${room.members} people scheduled ${room.kind === 'team' ? 'on this team' : room.kind === 'time' ? 'for this service' : 'that day'}${room.kind === 'team' ? ' and its leads' : ''} are in this chat.</span></div>
     <div class="chat" id="chat"><p class="muted small">Loading…</p></div>
