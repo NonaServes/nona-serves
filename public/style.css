@@ -81,7 +81,8 @@ input:focus, textarea:focus, select:focus, .btn:focus-visible, a:focus-visible, 
 .hero-card { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 6px; padding: 22px 20px; border-radius: 20px; color: #fff;
   background: var(--ink); box-shadow: 0 12px 30px rgba(29,33,36,.25); }
 .hero-card h1 { font-size: 30px; }
-.hero-card::after { content: ""; position: absolute; inset: -40% -20% auto auto; width: 220px; height: 220px; border-radius: 50%;
+.hero-card > * { position: relative; z-index: 1; }
+.hero-card::after { content: ""; pointer-events: none; position: absolute; inset: -40% -20% auto auto; width: 220px; height: 220px; border-radius: 50%;
   background: radial-gradient(circle, rgba(171,105,70,.55), rgba(171,105,70,0) 70%); animation: glow 6s ease-in-out infinite alternate; }
 .hero-card .soon, .hero-card .live { color: #fff; }
 @keyframes glow { from { transform: translate(0,0) scale(1); } to { transform: translate(-30px,20px) scale(1.15); } }
